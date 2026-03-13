@@ -1,33 +1,53 @@
+import { Ionicons } from '@expo/vector-icons'; // Utilisation de Ionicons pour la compatibilité
 import { Tabs } from 'expo-router';
-import React from 'react';
-
-import { HapticTab } from '@/components/haptic-tab';
-import { IconSymbol } from '@/components/ui/icon-symbol';
-import { Colors } from '@/constants/theme';
-import { useColorScheme } from '@/hooks/use-color-scheme';
+import * as SQLite from 'expo-sqlite';
+import React, { useEffect } from 'react';
 
 export default function TabLayout() {
-  const colorScheme = useColorScheme();
+  useEffect(() => {
+    const initDB = async () => {
+      const db = await SQLite.openDatabaseAsync('recensement_energie.db');
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS configurations (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          userName TEXT,
+          phone TEXT,
+          consumption REAL,
+          panels REAL,
+          battery REAL,
+          date TEXT
+        );
+      `);
+    };
+    initDB();
+  }, []);
 
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: Colors[colorScheme ?? 'light'].tint,
+        tabBarActiveTintColor: '#2D6A4F',
         headerShown: false,
-        tabBarButton: HapticTab,
+        tabBarStyle: { height: 60, paddingBottom: 10 },
       }}>
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Home',
-          tabBarIcon: ({ color }) => <IconSymbol size={28} name="house.fill" color={color} />,
+          title: 'Calculateur',
+          tabBarIcon: ({ color }) => <Ionicons name="calculator" size={26} color={color} />,
         }}
       />
       <Tabs.Screen
-        name="explore"
+        name="solar-calc"
         options={{
-          title: 'Explore',
-          tabBarIcon: ({ color }) => <IconSymbol size={28} name="paperplane.fill" color={color} />,
+          title: 'Installation',
+          tabBarIcon: ({ color }) => <Ionicons name="sunny" size={26} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="stats"
+        options={{
+          title: 'Recensement',
+          tabBarIcon: ({ color }) => <Ionicons name="stats-chart" size={26} color={color} />,
         }}
       />
     </Tabs>

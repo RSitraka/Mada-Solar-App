@@ -1,148 +1,209 @@
 import { Ionicons } from '@expo/vector-icons';
+import * as SQLite from 'expo-sqlite';
 import React, { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+    Alert,
+    Modal,
+    ScrollView,
+    StyleSheet, Text,
+    TextInput,
+    TouchableOpacity,
+    View
+} from 'react-native';
 
 export default function SolarEstimator() {
   const [monthlyKWh, setMonthlyKWh] = useState('');
+  const [isModalVisible, setIsModalVisible] = useState(false);
+  const [userName, setUserName] = useState('');
+  const [phone, setPhone] = useState('');
 
+  // Ouverture de la DB
+  const db = SQLite.openDatabaseSync('recensement_energie.db');
+
+  // --- LOGIQUE DE CALCUL OPTIMISÉ ---
   const results = useMemo(() => {
     const monthly = parseFloat(monthlyKWh) || 0;
     const dailyWh = (monthly * 1000) / 30;
-    const neededWattsPeak = dailyWh / 4.5; // Puissance crête nécessaire (Wc)
+    const neededWc = dailyWh / 4.5;
 
-    // Stock disponible par ordre décroissant pour l'algorithme
     const stock = [350, 250, 200, 150, 100];
-    let remainingWatts = neededWattsPeak;
-    const suggestedPanels: { power: number; count: number }[] = [];
+    let remaining = neededWc;
+    const panels: { power: number; count: number }[] = [];
 
-    // Algorithme de sélection optimale (Glouton)
-    stock.forEach(panelPower => {
-      const count = Math.floor(remainingWatts / panelPower);
+    stock.forEach(p => {
+      const count = Math.floor(remaining / p);
       if (count > 0) {
-        suggestedPanels.push({ power: panelPower, count });
-        remainingWatts -= count * panelPower;
+        panels.push({ power: p, count });
+        remaining -= count * p;
       }
     });
 
-    // Si après le calcul il manque encore un peu de puissance (reliquat > 20W)
-    // on ajoute le plus petit panneau pour couvrir le reste
-    if (remainingWatts > 20) {
-      const smallestPanel = stock[stock.length - 1];
-      const existingIndex = suggestedPanels.findIndex(p => p.power === smallestPanel);
-      if (existingIndex > -1) {
-        suggestedPanels[existingIndex].count += 1;
-      } else {
-        suggestedPanels.push({ power: smallestPanel, count: 1 });
-      }
+    if (remaining > 20) {
+      const smallest = stock[stock.length - 1];
+      const idx = panels.findIndex(x => x.power === smallest);
+      if (idx > -1) panels[idx].count += 1;
+      else panels.push({ power: smallest, count: 1 });
     }
 
-    // Calcul Batterie (12V, 50% décharge)
+    const totalWc = panels.reduce((acc, p) => acc + (p.power * p.count), 0);
     const batteryAh = (dailyWh / 12) / 0.5;
+    const inverterW = neededWc * 1.3;
 
-    // Calcul Onduleur (Puissance crête + marge de sécurité 30%)
-    const inverterWatts = neededWattsPeak * 1.3;
-
-    return {
-      dailyWh,
-      neededWattsPeak,
-      suggestedPanels,
-      batteryAh,
-      inverterWatts,
-      totalWc: suggestedPanels.reduce((acc, p) => acc + (p.power * p.count), 0)
-    };
+    return { dailyWh, neededWc, panels, batteryAh, inverterW, totalWc };
   }, [monthlyKWh]);
 
+  // --- FONCTION ENREGISTRER ---
+  const handleSave = async () => {
+    if (!userName || !phone || !monthlyKWh) {
+      Alert.alert("Erreur", "Veuillez remplir le nom, le téléphone et la consommation.");
+      return;
+    }
+
+    try {
+      await db.runAsync(
+        'INSERT INTO configurations (userName, phone, consumption, panels, battery, date) VALUES (?, ?, ?, ?, ?, ?)',
+        [userName, phone, parseFloat(monthlyKWh), results.totalWc, results.batteryAh, new Date().toISOString()]
+      );
+      Alert.alert("Succès", "Données enregistrées dans le recensement !");
+      setIsModalVisible(false);
+      setUserName('');
+      setPhone('');
+    } catch (error) {
+      Alert.alert("Erreur SQL", "Impossible d'enregistrer.");
+    }
+  };
+
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 40 }}>
-      <View style={styles.header}>
-        <Text style={styles.title}>Optimisation Solaire</Text>
-        <Text style={styles.subtitle}>Calcul intelligent du matériel</Text>
-      </View>
-
-      <View style={styles.inputCard}>
-        <Text style={styles.label}>Votre consommation mensuelle</Text>
-        <View style={styles.inputWrapper}>
-          <TextInput
-            style={styles.mainInput}
-            keyboardType="numeric"
-            placeholder="50"
-            value={monthlyKWh}
-            onChangeText={setMonthlyKWh}
-          />
-          <Text style={styles.unit}>kWh / mois</Text>
+    <View style={{ flex: 1 }}>
+      <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 100 }}>
+        <View style={styles.header}>
+          <Text style={styles.title}>Installation Solaire</Text>
+          <Text style={styles.subtitle}>Calcul & Recensement</Text>
         </View>
-      </View>
 
-      <View style={styles.statsRow}>
-        <View style={styles.statBox}>
-          <Text style={styles.statLabel}>Besoin quotidien</Text>
-          <Text style={styles.statValue}>{results.dailyWh.toFixed(0)} Wh</Text>
+        <View style={styles.inputCard}>
+          <Text style={styles.label}>Consommation mensuelle</Text>
+          <View style={styles.inputWrapper}>
+            <TextInput
+              style={styles.mainInput}
+              keyboardType="numeric"
+              placeholder="50"
+              value={monthlyKWh}
+              onChangeText={setMonthlyKWh}
+            />
+            <Text style={styles.unit}>kWh / mois</Text>
+          </View>
         </View>
-        <View style={[styles.statBox, { borderLeftWidth: 3, borderLeftColor: '#2D6A4F' }]}>
-          <Text style={styles.statLabel}>Cible Panneaux</Text>
-          <Text style={[styles.statValue, { color: '#2D6A4F' }]}>{results.neededWattsPeak.toFixed(0)} Wc</Text>
+
+        <View style={styles.statsRow}>
+          <View style={styles.statBox}>
+            <Text style={styles.statLabel}>Journalier</Text>
+            <Text style={styles.statValue}>{results.dailyWh.toFixed(0)} Wh</Text>
+          </View>
+          <View style={[styles.statBox, { backgroundColor: '#E8F5E9' }]}>
+            <Text style={styles.statLabel}>Cible Panneaux</Text>
+            <Text style={[styles.statValue, { color: '#2D6A4F' }]}>{results.neededWc.toFixed(0)} Wc</Text>
+          </View>
         </View>
-      </View>
 
-      <Text style={styles.sectionTitle}>Composition Idéale</Text>
+        <Text style={styles.sectionTitle}>Composition Optimale</Text>
 
-      {/* PANNEAUX OPTIMISÉS */}
-      <View style={styles.resultCard}>
-        <Ionicons name="sunny" size={28} color="#FBC02D" />
-        <View style={styles.resContent}>
-          <Text style={styles.resTitle}>Panneaux (Mix optimal)</Text>
-          {results.suggestedPanels.map((p, i) => (
-            <Text key={i} style={styles.resDetail}>• {p.count} x {p.power}W</Text>
-          ))}
-          <View style={styles.divider} />
-          <Text style={styles.totalWc}>Total installé : {results.totalWc} Wc</Text>
+        <View style={styles.resultCard}>
+          <Ionicons name="sunny" size={24} color="#FBC02D" />
+          <View style={{ marginLeft: 15, flex: 1 }}>
+            <Text style={styles.resTitle}>Panneaux (Mix Solaire)</Text>
+            {results.panels.map((p, i) => (
+              <Text key={i} style={styles.resDetail}>{p.count} x {p.power}W</Text>
+            ))}
+            <Text style={styles.totalWc}>Total: {results.totalWc} Wc</Text>
+          </View>
         </View>
-      </View>
 
-      {/* BATTERIE */}
-      <View style={[styles.resultCard, { borderLeftColor: '#40916C' }]}>
-        <Ionicons name="battery-charging" size={28} color="#40916C" />
-        <View style={styles.resContent}>
-          <Text style={styles.resTitle}>Parc Batterie (12V)</Text>
-          <Text style={styles.resDetail}>{results.batteryAh.toFixed(0)} Ah total</Text>
-          <Text style={styles.resNote}>Recommandé : 2x 150Ah en parallèle ou 1x 300Ah</Text>
+        <View style={[styles.resultCard, { borderLeftColor: '#40916C' }]}>
+          <Ionicons name="battery-charging" size={24} color="#40916C" />
+          <View style={{ marginLeft: 15 }}>
+            <Text style={styles.resTitle}>Batteries (12V)</Text>
+            <Text style={styles.resDetail}>{results.batteryAh.toFixed(0)} Ah</Text>
+          </View>
         </View>
-      </View>
 
-      {/* ONDULEUR */}
-      <View style={[styles.resultCard, { borderLeftColor: '#118AB2' }]}>
-        <Ionicons name="flash" size={28} color="#118AB2" />
-        <View style={styles.resContent}>
-          <Text style={styles.resTitle}>Convertisseur Onduleur</Text>
-          <Text style={styles.resDetail}>Min. {Math.ceil(results.inverterWatts / 100) * 100}W</Text>
-          <Text style={styles.resNote}>Onduleur Pur Sinus recommandé</Text>
+        <View style={[styles.resultCard, { borderLeftColor: '#118AB2' }]}>
+          <Ionicons name="flash" size={24} color="#118AB2" />
+          <View style={{ marginLeft: 15 }}>
+            <Text style={styles.resTitle}>Onduleur Pur Sinus</Text>
+            <Text style={styles.resDetail}>{Math.ceil(results.inverterW / 100) * 100} W</Text>
+          </View>
         </View>
-      </View>
+      </ScrollView>
 
-    </ScrollView>
+      {/* BOUTON ENREGISTRER FIXE */}
+      <TouchableOpacity 
+        style={styles.saveBtn} 
+        onPress={() => setIsModalVisible(true)}
+      >
+        <Ionicons name="save" size={20} color="white" />
+        <Text style={styles.saveBtnText}>Enregistrer le recensement</Text>
+      </TouchableOpacity>
+
+      {/* MODAL POUR NOM ET TELEPHONE */}
+      <Modal visible={isModalVisible} transparent animationType="slide">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>Informations Client</Text>
+            <TextInput 
+              style={styles.modalInput} 
+              placeholder="Nom complet" 
+              value={userName}
+              onChangeText={setUserName}
+            />
+            <TextInput 
+              style={styles.modalInput} 
+              placeholder="Numéro de téléphone" 
+              keyboardType="phone-pad"
+              value={phone}
+              onChangeText={setPhone}
+            />
+            <View style={styles.modalRow}>
+              <TouchableOpacity style={styles.cancelBtn} onPress={() => setIsModalVisible(false)}>
+                <Text style={{ color: '#666' }}>Annuler</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.confirmBtn} onPress={handleSave}>
+                <Text style={{ color: 'white', fontWeight: 'bold' }}>Valider</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F0F4F4', padding: 20 },
+  container: { flex: 1, backgroundColor: '#F8F9F9', padding: 20 },
   header: { marginTop: 40, marginBottom: 20 },
   title: { fontSize: 24, fontWeight: 'bold', color: '#1B4332' },
   subtitle: { fontSize: 14, color: '#666' },
-  inputCard: { backgroundColor: '#FFF', padding: 20, borderRadius: 20, marginBottom: 20, shadowColor: '#000', shadowOpacity: 0.05, elevation: 5 },
-  label: { fontSize: 13, color: '#2D6A4F', fontWeight: 'bold', marginBottom: 10 },
+  inputCard: { backgroundColor: '#FFF', padding: 20, borderRadius: 15, marginBottom: 20, elevation: 3 },
+  label: { fontSize: 12, color: '#2D6A4F', fontWeight: 'bold', marginBottom: 5 },
   inputWrapper: { flexDirection: 'row', alignItems: 'center' },
-  mainInput: { flex: 1, fontSize: 38, fontWeight: 'bold', color: '#1B4332' },
-  unit: { fontSize: 18, color: '#999', fontWeight: '600' },
+  mainInput: { flex: 1, fontSize: 32, fontWeight: 'bold', color: '#1B4332' },
+  unit: { fontSize: 16, color: '#999' },
   statsRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 20 },
-  statBox: { backgroundColor: '#FFF', padding: 15, borderRadius: 15, width: '48%', elevation: 2 },
-  statLabel: { fontSize: 11, color: '#777', textTransform: 'uppercase' },
-  statValue: { fontSize: 19, fontWeight: 'bold', marginTop: 5 },
-  sectionTitle: { fontSize: 18, fontWeight: 'bold', color: '#333', marginBottom: 15, paddingLeft: 5 },
-  resultCard: { backgroundColor: '#FFF', flexDirection: 'row', padding: 20, borderRadius: 20, alignItems: 'flex-start', marginBottom: 15, borderLeftWidth: 8, borderLeftColor: '#1B4332', elevation: 3 },
-  resContent: { marginLeft: 15, flex: 1 },
-  resTitle: { fontSize: 12, color: '#666', marginBottom: 5, textTransform: 'uppercase', letterSpacing: 1 },
-  resDetail: { fontSize: 18, fontWeight: 'bold', color: '#222', marginBottom: 2 },
-  resNote: { fontSize: 11, color: '#888', marginTop: 5 },
-  divider: { height: 1, backgroundColor: '#EEE', marginVertical: 10 },
-  totalWc: { fontSize: 14, fontWeight: 'bold', color: '#2D6A4F' }
+  statBox: { backgroundColor: '#FFF', padding: 15, borderRadius: 12, width: '48%', elevation: 1 },
+  statLabel: { fontSize: 10, color: '#777' },
+  statValue: { fontSize: 16, fontWeight: 'bold' },
+  sectionTitle: { fontSize: 18, fontWeight: 'bold', marginBottom: 15 },
+  resultCard: { backgroundColor: '#FFF', flexDirection: 'row', padding: 15, borderRadius: 15, marginBottom: 10, borderLeftWidth: 5, borderLeftColor: '#1B4332', elevation: 2 },
+  resTitle: { fontSize: 11, color: '#888', textTransform: 'uppercase' },
+  resDetail: { fontSize: 16, fontWeight: 'bold' },
+  totalWc: { fontSize: 12, color: '#2D6A4F', marginTop: 5, fontWeight: 'bold' },
+  saveBtn: { position: 'absolute', bottom: 20, left: 20, right: 20, backgroundColor: '#1B4332', padding: 15, borderRadius: 15, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', elevation: 5 },
+  saveBtnText: { color: 'white', fontWeight: 'bold', marginLeft: 10 },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 20 },
+  modalContent: { backgroundColor: 'white', padding: 25, borderRadius: 20 },
+  modalTitle: { fontSize: 18, fontWeight: 'bold', marginBottom: 15 },
+  modalInput: { backgroundColor: '#F0F0F0', padding: 12, borderRadius: 10, marginBottom: 10 },
+  modalRow: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 10 },
+  cancelBtn: { padding: 12, marginRight: 10 },
+  confirmBtn: { backgroundColor: '#2D6A4F', padding: 12, borderRadius: 10, paddingHorizontal: 20 }
 });
