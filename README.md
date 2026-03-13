@@ -1,50 +1,88 @@
-# Welcome to your Expo app 👋
+# ☀️ EcoCalc & Recensement Solaire
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+**EcoCalc** est une application mobile développée avec **React Native (Expo)** et **TypeScript**.
+Elle permet de **calculer la consommation énergétique d’un foyer**, de **dimensionner une installation solaire adaptée**, et de **recenser les données des utilisateurs** dans une base locale **SQLite**.
 
-## Get started
+L’application est conçue pour fonctionner **hors-ligne**, afin d’être utilisée facilement sur le terrain lors de recensements énergétiques ou d’études pour des installations solaires.
 
-1. Install dependencies
+---
 
-   ```bash
-   npm install
-   ```
+# 📱 Fonctionnalités principales
 
-2. Start the app
+## ⚡ Calculateur de consommation
 
-   ```bash
-   npx expo start
-   ```
+Permet d’estimer la consommation énergétique mensuelle d’un foyer en ajoutant différents appareils électriques.
 
-In the output, you'll find options to open the app in a
+Fonctionnalités :
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+* Ajout dynamique d’appareils (nom, puissance, durée d’utilisation, quantité)
+* Calcul automatique de la consommation mensuelle en **kWh**
+* Suppression individuelle d’un appareil
+* Réinitialisation complète des données
 
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+Formule utilisée :
 
-## Get a fresh project
+Consommation mensuelle =
+**Puissance (W) × Heures d’utilisation × Quantité × 30**
 
-When you're ready, run:
+---
 
-```bash
-npm run reset-project
+## ☀️ Dimensionnement solaire
+
+À partir de la consommation calculée, l’application estime les équipements nécessaires pour une installation solaire.
+
+Calculs réalisés :
+
+* **Nombre optimal de panneaux solaires** selon un stock de panneaux disponibles
+* **Capacité de batterie recommandée** (base 12V avec décharge maximale de 50%)
+* **Puissance d’onduleur recommandée**
+
+L’objectif est d’obtenir un **dimensionnement efficace tout en évitant le surdimensionnement inutile**.
+
+---
+
+## 📊 Recensement et statistiques
+
+Les données des utilisateurs peuvent être enregistrées pour créer un **historique des installations étudiées**.
+
+Fonctionnalités :
+
+* Enregistrement du **nom et téléphone du client**
+* Stockage des résultats dans une **base SQLite locale**
+* Calcul de **statistiques globales** (moyennes de consommation, panneaux, batteries)
+* Visualisation des données via **barres de progression**
+* Consultation de l’historique des saisies
+
+---
+
+# 💾 Fonctionnement hors-ligne
+
+L’application utilise une **base de données SQLite locale**, ce qui permet :
+
+* un fonctionnement **sans connexion internet**
+* la **persistance des données** même après fermeture de l’application
+* un usage pratique lors de **collectes de données sur le terrain**
+
+---
+
+# 🧩 Structure principale du projet
+
+```
+app/tabs
+ ├─ index.tsx        → calculateur de consommation
+ ├─ solar-calc.tsx   → dimensionnement solaire
+ ├─ stats.tsx        → statistiques et recensement
+ └─ _layout.tsx      → navigation entre les interfaces
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+---
 
-## Learn more
+# 🎯 Objectif du projet
 
-To learn more about developing your project with Expo, look at the following resources:
+EcoCalc a été conçu pour faciliter :
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+* les **audits énergétiques domestiques**
+* le **dimensionnement rapide d’installations solaires**
+* le **recensement énergétique lors d’études terrain**
 
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+L’application peut être utilisée par des **techniciens solaires, ONG, projets d’électrification rurale ou études énergétiques locales**.
